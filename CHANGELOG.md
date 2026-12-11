@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0](https://github.com/DND-IT/terraform-aws-cloudfront-okta-auth/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+### Features
+
+* sign in through a Cognito user pool ([#9](https://github.com/DND-IT/terraform-aws-cloudfront-okta-auth/issues/9)) ([ae2383b](https://github.com/DND-IT/terraform-aws-cloudfront-okta-auth/commit/ae2383be96f53255686a233ab9d9bbf3feb41727))
+
 ## [0.4.0](https://github.com/DND-IT/terraform-aws-cloudfront-okta-auth/compare/v0.3.0...v0.4.0) (2026-11-25)
 
 ### Features
