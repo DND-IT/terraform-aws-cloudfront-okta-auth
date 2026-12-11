@@ -109,3 +109,54 @@ run "rejects_a_groups_table_that_is_not_an_arn" {
 
   expect_failures = [var.groups_table_arn]
 }
+
+run "rejects_both_okta_issuer_and_cognito" {
+  command = plan
+
+  variables {
+    cognito = {
+      issuer = "https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123"
+      domain = "auth.example.com"
+    }
+  }
+
+  expect_failures = [var.cognito]
+}
+
+run "rejects_neither_okta_issuer_nor_cognito" {
+  command = plan
+
+  variables {
+    okta_issuer = null
+  }
+
+  expect_failures = [var.cognito]
+}
+
+run "rejects_a_cognito_issuer_that_is_not_a_pool" {
+  command = plan
+
+  variables {
+    okta_issuer = null
+    cognito = {
+      issuer = "https://auth.example.com"
+      domain = "auth.example.com"
+    }
+  }
+
+  expect_failures = [var.cognito]
+}
+
+run "rejects_a_cognito_domain_with_a_scheme" {
+  command = plan
+
+  variables {
+    okta_issuer = null
+    cognito = {
+      issuer = "https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123"
+      domain = "https://auth.example.com"
+    }
+  }
+
+  expect_failures = [var.cognito]
+}

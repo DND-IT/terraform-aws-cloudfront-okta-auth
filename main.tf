@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  okta_base        = can(regex("/oauth2/", var.okta_issuer)) ? var.okta_issuer : "${var.okta_issuer}/oauth2"
+  okta_base        = var.okta_issuer == null ? null : can(regex("/oauth2/", var.okta_issuer)) ? var.okta_issuer : "${var.okta_issuer}/oauth2"
   auth_prefix      = "/_auth/"
   login_path       = "/_auth/login"
   callback_path    = "/_auth/callback"
@@ -15,15 +15,22 @@ locals {
   session_param    = "/${var.name}/session-key"
   groups_table     = var.groups_table_arn == null ? null : split("/", var.groups_table_arn)[1]
 
-  okta_endpoints = {
+  okta_endpoints = var.cognito == null ? {
     authorize = "${local.okta_base}/v1/authorize"
     token     = "${local.okta_base}/v1/token"
     keys      = "${local.okta_base}/v1/keys"
     logout    = "${local.okta_base}/v1/logout"
+    } : {
+    authorize = "https://${var.cognito.domain}/oauth2/authorize"
+    token     = "https://${var.cognito.domain}/oauth2/token"
+    keys      = "${var.cognito.issuer}/.well-known/jwks.json"
+    logout    = "https://${var.cognito.domain}/logout"
   }
 
   lambda_config = {
-    issuer                  = var.okta_issuer
+    provider                = var.cognito == null ? "okta" : "cognito"
+    identity_provider       = try(var.cognito.identity_provider, null)
+    issuer                  = var.cognito == null ? var.okta_issuer : var.cognito.issuer
     client_id               = var.okta_client_id
     authorize_endpoint      = local.okta_endpoints.authorize
     token_endpoint          = local.okta_endpoints.token

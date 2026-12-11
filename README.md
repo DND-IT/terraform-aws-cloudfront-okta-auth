@@ -123,6 +123,42 @@ Set `groups_table_arn` to a DynamoDB table with the string partition key `email`
 
 The item reflects the groups at the user's last sign-in, and only users who sign in appear. The application must be allowed the `groups` scope and, on a custom authorization server, have a `groups` claim. The groups stay out of the session cookie. A failed write is logged and the sign-in goes ahead.
 
+A Cognito user pool's ID tokens have no `groups` claim, so leave `groups_table_arn` unset with `cognito`.
+
+## Cognito user pool
+
+A site can sign people in through an Amazon Cognito user pool instead of an Okta application, typically a pool federated to Okta that several applications share. Each new host is then a callback URL on the pool's app client, which the pool's owner manages, and Okta's application keeps the pool's one redirect URI. Set `cognito` and leave `okta_issuer` null:
+
+```hcl
+module "okta_auth" {
+  source = "git::https://github.com/DND-IT/terraform-aws-cloudfront-okta-auth.git?ref=<version>"
+
+  cognito = {
+    issuer            = "https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123"
+    domain            = "auth.example.com"
+    identity_provider = "Okta"
+  }
+
+  okta_client_id     = aws_cognito_user_pool_client.site.id
+  okta_client_secret = aws_cognito_user_pool_client.site.client_secret
+}
+```
+
+- `issuer` is the pool's issuer and the `iss` of its ID tokens; the keys are read from `<issuer>/.well-known/jwks.json`.
+- `domain` is the pool's managed login domain, its prefix domain or a custom one. The login goes to `/oauth2/authorize` and `/oauth2/token` on it and signs out through `/logout`.
+- `identity_provider`, when set, is sent with every login, so the pool hands people straight to that provider without showing its own sign-in page.
+
+`okta_client_id` and `okta_client_secret` are the pool's app client and its secret. An app client created in the same configuration keeps its secret in that state already, so passing the attribute adds no exposure; bump `okta_client_secret_version` whenever the client, and so its secret, is replaced. The app client needs a secret, the authorization code grant, the scopes `openid email profile`, the identity provider in its supported providers, and for every domain the distribution serves:
+
+| App client setting | Value |
+| --- | --- |
+| Allowed callback URLs | `https://<domain>/_auth/callback` |
+| Allowed sign-out URLs | `https://<domain>/` |
+
+Signing out ends the session cookie and the pool's session, and returns to the site. The session with the pool's identity provider stays.
+
+Endpoints and parameters per the Cognito developer guide (the authorize, token and logout endpoints, and verifying a JSON web token), checked 2026-12-11.
+
 ## Handling the secrets
 
 `okta_client_secret` is declared `ephemeral`, and the module writes it to SSM with the provider's write-only `value_wo` argument. Terraform discards the value after the operation: it is not in the plan file, not in the state, and not visible in `terraform show`.
@@ -324,13 +360,14 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_cognito"></a> [cognito](#input\_cognito) | Sign in through an Amazon Cognito user pool, for example one federated to Okta, instead of an Okta application. issuer is the pool's issuer (https://cognito-idp.<region>.amazonaws.com/<user pool id>), domain its managed login domain without the scheme, and identity\_provider, when set, the provider the pool sends people to without showing its own sign-in page. okta\_client\_id and okta\_client\_secret are then the pool's app client and its secret. See the Cognito user pool section of the README. | <pre>object({<br/>    issuer            = string<br/>    domain            = string<br/>    identity_provider = optional(string)<br/>  })</pre> | `null` | no |
 | <a name="input_error_page_template"></a> [error\_page\_template](#input\_error\_page\_template) | HTML of the page the login function serves when sign-in fails, in place of the module's own (lambda/error-page.html). {{status}}, {{title}}, {{hint}}, {{message}} and {{login\_path}} are replaced with HTML-escaped values. The page is served with a Content-Security-Policy that allows only its own style elements and data: images, so keep it self-contained: no scripts, no style attributes, no placeholders inside a style element, and nothing loaded from the protected site. See the Error page section of the README. | `string` | `null` | no |
 | <a name="input_groups_table_arn"></a> [groups\_table\_arn](#input\_groups\_table\_arn) | ARN of a DynamoDB table, keyed on the string attribute email, that records each user's groups at sign-in. When set, the login asks Okta for the groups scope and writes one item per user: email (lower-cased), sub, groups (a list of the ID token's group names) and updated\_at. The groups claim must be configured on the Okta application. A failed write is logged and does not block the sign-in. | `string` | `null` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the CloudFront Function, key value store, login Lambda function, IAM role and SSM parameter prefix. | `string` | `"cloudfront-okta-auth"` | no |
 | <a name="input_okta_client_id"></a> [okta\_client\_id](#input\_okta\_client\_id) | Client ID of the Okta OIDC web application. | `string` | n/a | yes |
 | <a name="input_okta_client_secret"></a> [okta\_client\_secret](#input\_okta\_client\_secret) | Client secret of the Okta OIDC web application. Ephemeral: written to an SSM SecureString parameter and never stored in state or plan. Bump okta\_client\_secret\_version to rotate it. | `string` | n/a | yes |
 | <a name="input_okta_client_secret_version"></a> [okta\_client\_secret\_version](#input\_okta\_client\_secret\_version) | Version marker for okta\_client\_secret. Terraform only rewrites the SSM parameter when this value changes, so increment it whenever the secret is rotated. | `number` | `1` | no |
-| <a name="input_okta_issuer"></a> [okta\_issuer](#input\_okta\_issuer) | Okta issuer URL without trailing slash: the org authorization server (https://acme.okta.com) or a custom authorization server (https://acme.okta.com/oauth2/default). | `string` | n/a | yes |
+| <a name="input_okta_issuer"></a> [okta\_issuer](#input\_okta\_issuer) | Okta issuer URL without trailing slash: the org authorization server (https://acme.okta.com) or a custom authorization server (https://acme.okta.com/oauth2/default). Null when cognito is set. | `string` | `null` | no |
 | <a name="input_session_key_version"></a> [session\_key\_version](#input\_session\_key\_version) | Version marker for the generated session signing key. Increment it to rotate the key, which signs everybody out once. | `number` | `1` | no |
 | <a name="input_session_ttl_seconds"></a> [session\_ttl\_seconds](#input\_session\_ttl\_seconds) | Lifetime of the session cookie issued after a successful login. | `number` | `28800` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags applied to all resources that support them. | `map(string)` | `{}` | no |
@@ -350,7 +387,7 @@ No modules.
 | <a name="output_lambda_role_arn"></a> [lambda\_role\_arn](#output\_lambda\_role\_arn) | ARN of the login Lambda function's execution role. |
 | <a name="output_login_path"></a> [login\_path](#output\_login\_path) | Path that starts the Okta login; takes the return path as the r query parameter. |
 | <a name="output_logout_path"></a> [logout\_path](#output\_logout\_path) | Path that clears the session and signs the user out of Okta. |
-| <a name="output_okta_endpoints"></a> [okta\_endpoints](#output\_okta\_endpoints) | Okta endpoints derived from okta\_issuer. |
+| <a name="output_okta_endpoints"></a> [okta\_endpoints](#output\_okta\_endpoints) | Endpoints the login function signs people in with, derived from okta\_issuer or cognito. |
 | <a name="output_session_cookie"></a> [session\_cookie](#output\_session\_cookie) | Name of the session cookie. Its value is v1.<exp>.<base64url JSON with sub and email>.<base64url HMAC-SHA256 of the first three parts>, signed with the key in the session\_key SSM parameter. |
 | <a name="output_ssm_parameter_arns"></a> [ssm\_parameter\_arns](#output\_ssm\_parameter\_arns) | ARNs of the SSM SecureString parameters holding the Okta client secret and the session signing key. |
 <!-- END_TF_DOCS -->

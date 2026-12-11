@@ -227,6 +227,7 @@ export function createHandler(config, deps = {}) {
   const random = deps.random || ((n) => randomBytes(n));
   const getSecrets = deps.getSecrets || (() => fetchSecretsFromSsm(config));
   const recordGroups = deps.recordGroups || ((record) => putUserGroups(config, record));
+  const cognito = config.provider === "cognito";
   const scope = config.groups_table ? `${SCOPE} groups` : SCOPE;
   const errorCsp = errorPageCsp(config.error_page_template);
 
@@ -326,6 +327,7 @@ export function createHandler(config, deps = {}) {
       code_challenge: b64url(sha256(verifier)),
       code_challenge_method: "S256",
     });
+    if (config.identity_provider) params.set("identity_provider", config.identity_provider);
     return redirect(`${config.authorize_endpoint}?${params}`, [
       makeCookie(config.login_cookie, loginCookie, LOGIN_MAX_AGE_S),
     ]);
@@ -432,6 +434,10 @@ export function createHandler(config, deps = {}) {
 
   function handleLogout(host, cookies) {
     const clear = [clearCookie(config.session_cookie), clearCookie(config.id_token_cookie, AUTH_PREFIX)];
+    if (cognito) {
+      const params = new URLSearchParams({ client_id: config.client_id, logout_uri: `https://${host}/` });
+      return redirect(`${config.logout_endpoint}?${params}`, clear);
+    }
     const token = cookies[config.id_token_cookie];
     if (!token) return redirect("/", clear);
     const params = new URLSearchParams({
