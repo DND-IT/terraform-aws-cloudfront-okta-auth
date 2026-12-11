@@ -206,6 +206,34 @@ run "custom_authorization_server_endpoints" {
   }
 }
 
+run "cognito_user_pool_endpoints" {
+  command = plan
+
+  variables {
+    okta_issuer = null
+    cognito = {
+      issuer            = "https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123"
+      domain            = "auth.example.com"
+      identity_provider = "Okta"
+    }
+  }
+
+  assert {
+    condition     = output.okta_endpoints.authorize == "https://auth.example.com/oauth2/authorize" && output.okta_endpoints.token == "https://auth.example.com/oauth2/token" && output.okta_endpoints.logout == "https://auth.example.com/logout"
+    error_message = "The pool's endpoints live on its login domain"
+  }
+
+  assert {
+    condition     = output.okta_endpoints.keys == "https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123/.well-known/jwks.json"
+    error_message = "The pool's keys live under its issuer"
+  }
+
+  assert {
+    condition     = anytrue([for s in data.archive_file.this.source : strcontains(s.content, "\"provider\":\"cognito\"") && strcontains(s.content, "\"identity_provider\":\"Okta\"") && strcontains(s.content, "\"issuer\":\"https://cognito-idp.eu-central-1.amazonaws.com/eu-central-1_AbC123\"")])
+    error_message = "Rendered config.mjs must name the pool as provider, its identity provider and its issuer"
+  }
+}
+
 run "paths_and_bundle" {
   command = plan
 

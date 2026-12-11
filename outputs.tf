@@ -62,6 +62,6 @@ output "session_cookie" {
 }
 
 output "okta_endpoints" {
-  description = "Okta endpoints derived from okta_issuer."
+  description = "Endpoints the login function signs people in with, derived from okta_issuer or cognito."
   value       = local.okta_endpoints
 }

@@ -32,12 +32,38 @@ variable "okta_client_secret_version" {
 }
 
 variable "okta_issuer" {
-  description = "Okta issuer URL without trailing slash: the org authorization server (https://acme.okta.com) or a custom authorization server (https://acme.okta.com/oauth2/default)."
+  description = "Okta issuer URL without trailing slash: the org authorization server (https://acme.okta.com) or a custom authorization server (https://acme.okta.com/oauth2/default). Null when cognito is set."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^https://[^/]+(/oauth2/[^/]+)?$", var.okta_issuer))
+    condition     = var.okta_issuer == null || can(regex("^https://[^/]+(/oauth2/[^/]+)?$", var.okta_issuer))
     error_message = "okta_issuer must look like https://<domain> or https://<domain>/oauth2/<authServerId> with no trailing slash."
+  }
+}
+
+variable "cognito" {
+  description = "Sign in through an Amazon Cognito user pool, for example one federated to Okta, instead of an Okta application. issuer is the pool's issuer (https://cognito-idp.<region>.amazonaws.com/<user pool id>), domain its managed login domain without the scheme, and identity_provider, when set, the provider the pool sends people to without showing its own sign-in page. okta_client_id and okta_client_secret are then the pool's app client and its secret. See the Cognito user pool section of the README."
+  type = object({
+    issuer            = string
+    domain            = string
+    identity_provider = optional(string)
+  })
+  default = null
+
+  validation {
+    condition     = (var.cognito == null) != (var.okta_issuer == null)
+    error_message = "Set exactly one of okta_issuer and cognito."
+  }
+
+  validation {
+    condition     = var.cognito == null || can(regex("^https://cognito-idp\\.[a-z0-9-]+\\.amazonaws\\.com/[a-z0-9-]+_[A-Za-z0-9]+$", var.cognito.issuer))
+    error_message = "cognito.issuer must look like https://cognito-idp.<region>.amazonaws.com/<user pool id>."
+  }
+
+  validation {
+    condition     = var.cognito == null || can(regex("^[a-z0-9.-]+$", var.cognito.domain))
+    error_message = "cognito.domain must be a host name, without https:// or a path."
   }
 }
 
